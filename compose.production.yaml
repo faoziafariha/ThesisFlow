@@ -9,6 +9,9 @@ services:
       DEMO_MODE: ${DEMO_MODE:-true}
       DATABASE_PATH: /app/data/portal.sqlite
       SEED_PASSWORD: ${SEED_PASSWORD:-DemoPass!2026}
+      NEON_AUTH_URL: ${NEON_AUTH_URL:-}
+      OWNER_EMAIL: ${OWNER_EMAIL:-}
+      APP_URL: ${APP_URL:-}
     volumes:
       - portal-data:/app/data
     restart: unless-stopped

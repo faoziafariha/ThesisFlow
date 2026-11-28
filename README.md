@@ -33,9 +33,9 @@ Open **http://localhost:3000**. `docker compose down` preserves the database vol
 
 | Role | Workflow |
 | --- | --- |
-| Student | Create proposals, choose approved supervisors, search/filter projects, update progress after approval, upload PDFs, download prior document versions, read supervisor feedback and notifications |
+| Student | Create proposals, choose approved supervisors, search/filter projects, update progress after approval, upload PDFs, download prior document versions, read supervisor feedback and notifications, revise proposals and exchange project messages |
 | Supervisor | See assigned projects, review proposals and submissions, send feedback, approve/request changes/complete projects |
-| Admin | Inspect all projects, approve seeded pending accounts, create academic deadlines, inspect the audit trail |
+| Admin | Inspect all projects, approve verified registered accounts, reject/suspend accounts, manage academic deadlines, inspect the audit trail |
 | Everyone | Dashboard, academic calendar, supervisor directory, session login/logout, responsive navigation |
 
 Demo login is also available with these accounts and password `DemoPass!2026`:
@@ -44,7 +44,7 @@ Demo login is also available with these accounts and password `DemoPass!2026`:
 - `supervisor@demo.thesisflow.app`
 - `admin@demo.thesisflow.app`
 
-`DEMO_MODE=false` hides and disables one-click demo access. In production this also requires `SEED_PASSWORD`. The seed password only applies when creating a fresh database; changing the environment does not rotate existing passwords. There is no public registration, account invitation or password reset in this portfolio version. Account approvals demonstrate the workflow using a seeded pending user.
+`DEMO_MODE=false` hides and disables one-click demo access. In production this also requires `SEED_PASSWORD`. The seed password only applies when creating a fresh database; changing the environment does not rotate existing passwords. Real students and supervisors can register, verify their email, await administrator approval, and recover their passwords. Demo accounts are isolated from registered users. See [account setup](docs/ACCOUNTS.md) for verified owner administration and local configuration.
 
 ## Engineering and delivery
 
@@ -80,8 +80,9 @@ For Vercel, read [VERCEL.md](docs/VERCEL.md) before importing. The full app can 
 
 ## Scope and tradeoffs
 
-This is a single-instance portfolio application, not a horizontally scalable university production service. PDF files are capped at 2 MB and stored as database BLOBs. Demo users share mutable data. Use fictional content, back up the database, and reset demo data periodically. A real institutional deployment needs account lifecycle management, separate organizations, malware scanning, operational monitoring, audit retention, accessibility auditing, and a managed database/object store at larger scale. Document uploads preserve versions; there is no document editor or real-time chat. Academic deadlines are global rather than project-specific.
+The live app supports actual verified accounts and academic workflows on a modest free-tier deployment. PDF files are capped at 2 MB and stored as database BLOBs. Demo users share mutable data. Use fictional content, back up the database, and reset demo data periodically. A larger institutional deployment needs separate organizations, malware scanning, operational monitoring, audit retention, accessibility auditing, and a managed database/object store at larger scale. Document uploads preserve versions; there is no document editor or real-time chat. Academic deadlines are global rather than project-specific.
 
 ## Attribution and rights
 
 The supplied archive did not include a license. Original authors retain their rights; no license is invented here. Confirm permission to publish the retained academic source/report, keep contributor credits, and describe your extension accurately. Credential-like JSON files, generated test results and accidental files from the archive were excluded.
+

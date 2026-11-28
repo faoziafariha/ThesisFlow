@@ -1606,3 +1606,106 @@ textarea {
     transition: none !important;
   }
 }
+/* Account lifecycle and workspace extensions */
+.success-message {
+  padding: 13px 16px;
+  background: #edf6eb;
+  border: 1px solid #cde0c8;
+  border-radius: 7px;
+  color: #426b3c;
+  font-size: 12px;
+  line-height: 1.7;
+  margin: 16px 0;
+}
+.auth-links {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-top: 20px;
+}
+.auth-links button {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: #38624d;
+  font-size: 11px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.account-pending {
+  max-width: 680px;
+  margin: 8vh auto;
+  padding: 28px;
+}
+.account-pending > p {
+  color: #7b8984;
+  margin: 20px 0 30px;
+}
+.button-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.block {
+  display: block;
+  margin-top: 5px;
+  max-width: 240px;
+  overflow-wrap: anywhere;
+}
+.account-review {
+  padding: 22px;
+  background: #f5f8f3;
+  border: 1px solid #dfe7da;
+  border-radius: 8px;
+  margin: 20px 0;
+}
+.account-review textarea {
+  min-height: 80px;
+}
+.project-message {
+  padding: 16px 0;
+  border-bottom: 1px solid #e4eae6;
+}
+.project-message strong {
+  font-size: 12px;
+}
+.project-message small {
+  display: block;
+  margin-top: 5px;
+}
+.project-message p {
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 12px 0 0;
+}
+.message-list {
+  max-height: 400px;
+  overflow: auto;
+}
+.edit-proposal-button {
+  margin-bottom: 22px;
+}
+.deadline-actions {
+  margin-top: 22px;
+}
+.login-panel {
+  overflow-y: auto;
+}
+.login-card {
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+@media (max-width: 600px) {
+  .account-pending {
+    margin: 30px auto;
+  }
+  .auth-links {
+    gap: 18px;
+  }
+  .account-review {
+    padding: 16px;
+  }
+}

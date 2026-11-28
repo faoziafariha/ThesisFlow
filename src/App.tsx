@@ -1,4 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { api } from './lib/api';
+import { AuthScreen } from './components/AuthScreen';
+import {
+  PendingAccount,
+  Profile,
+  ProjectMessages,
+  type AccountUser,
+} from './components/AccountWorkspace';
+import { AccountManagement } from './components/AccountManagement';
 import {
   GraduationCap,
   LayoutDashboard,
@@ -22,10 +31,19 @@ import {
   Menu,
   X,
   BookOpen,
+  UserRound,
+  RefreshCw,
 } from 'lucide-react';
-type User = { id: number; name: string; email: string; role: string; approved: boolean };
+type User = AccountUser & {
+  email_verified?: number;
+  account_status?: string;
+  student_identifier?: string;
+  approval_note?: string;
+};
 type Project = {
   id: number;
+  student_id: number;
+  supervisor_id: number;
   title: string;
   abstract: string;
   area: string;
@@ -54,20 +72,17 @@ type Workspace = {
     created_at: string;
   }[];
   deadlines: { id: number; title: string; due_date: string; description: string }[];
-  notifications: { id: number; message: string; created_at: string }[];
+  notifications: { id: number; message: string; created_at: string; read_at?: string }[];
+  messages: {
+    id: number;
+    project_id: number;
+    author: string;
+    message: string;
+    created_at: string;
+  }[];
   users: User[];
   audit: { id: number; name: string; action: string; created_at: string }[];
 };
-async function api(path: string, method = 'GET', body?: unknown) {
-  const r = await fetch('/api' + path, {
-    method,
-    headers: body ? { 'Content-Type': 'application/json' } : {},
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const data = await r.json();
-  if (!r.ok) throw new Error(data.error || 'Request failed');
-  return data;
-}
 const date = (s: string) =>
   new Date(s.slice(0, 10) + 'T12:00:00').toLocaleDateString('en-GB', {
     day: 'numeric',
@@ -79,6 +94,8 @@ export default function App() {
   const [data, setData] = useState<Workspace | null>(null),
     [ready, setReady] = useState(false),
     [demo, setDemo] = useState(false),
+    [registration, setRegistration] = useState(false),
+    [editingDeadline, setEditingDeadline] = useState<Workspace['deadlines'][number] | null>(null),
     [view, setView] = useState('Overview'),
     [query, setQuery] = useState(''),
     [filter, setFilter] = useState('All statuses'),
@@ -94,9 +111,13 @@ export default function App() {
     setSelected((p) => (p ? d.projects.find((x: Project) => x.id === p.id) || null : null));
   }
   useEffect(() => {
-    Promise.all([api('/config').then((c) => setDemo(c.demo)), load().catch(() => {})]).finally(() =>
-      setReady(true),
-    );
+    Promise.all([
+      api('/config').then((c) => {
+        setDemo(c.demo);
+        setRegistration(c.registration);
+      }),
+      load().catch(() => {}),
+    ]).finally(() => setReady(true));
   }, []);
   useEffect(() => {
     if (notice) {
@@ -147,8 +168,10 @@ export default function App() {
       await load();
       setModal('');
       setNotice(success);
+      return true;
     } catch (e) {
       setError((e as Error).message);
+      return false;
     } finally {
       setBusy(false);
     }
@@ -173,103 +196,14 @@ export default function App() {
         <p>Opening your workspace…</p>
       </div>
     );
-  if (!data)
-    return (
-      <div className="login-shell">
-        <div className="login-story">
-          <div className="brand">
-            <GraduationCap />
-            <span>
-              thesis<span className="brand-light">flow</span>
-              <small>ACADEMIC WORKSPACE</small>
-            </span>
-          </div>
-          <div>
-            <span className="eyebrow">FROM FIRST IDEA TO FINAL DEFENSE</span>
-            <h1>
-              Great research.
-              <br />A clearer path.
-            </h1>
-            <p>
-              One shared workspace for the people, ideas, and milestones behind your next discovery.
-            </p>
-            <div className="story-tags">
-              <span>
-                <CheckCircle2 size={16} /> Proposals & reviews
-              </span>
-              <span>
-                <CheckCircle2 size={16} /> Progress & submissions
-              </span>
-            </div>
-          </div>
-          <p className="story-footer">Inspired by the CUET Thesis & Project Portal · CSE</p>
-        </div>
-        <main className="login-panel">
-          <div className="login-card">
-            <span className="eyebrow">WELCOME TO THESISFLOW</span>
-            <h2>Your research starts here.</h2>
-            <p className="muted">Sign in to your academic workspace.</p>
-            {error && (
-              <div role="alert" className="error">
-                {error}
-              </div>
-            )}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                const f = form(e);
-                void act(() => api('/auth/login', 'POST', f), 'Welcome back');
-              }}
-            >
-              <label>
-                Email address
-                <input
-                  name="email"
-                  type="email"
-                  required
-                  placeholder="you@university.edu"
-                  autoComplete="username"
-                />
-              </label>
-              <label>
-                Password
-                <input
-                  name="password"
-                  type="password"
-                  required
-                  autoComplete="current-password"
-                  placeholder="Enter your password"
-                />
-              </label>
-              <button className="primary full" disabled={busy}>
-                Sign in <ArrowRight size={17} />
-              </button>
-            </form>
-            {demo && (
-              <>
-                <div className="divider">EXPLORE THE LIVE DEMO</div>
-                <div className="demo-roles">
-                  {['student', 'supervisor', 'admin'].map((r, i) => (
-                    <button key={r} disabled={busy} onClick={() => void login(r)}>
-                      {i === 0 ? <GraduationCap /> : i === 1 ? <BookOpen /> : <ShieldCheck />}
-                      <span>{r[0].toUpperCase() + r.slice(1)}</span>
-                      <ArrowUpRight size={16} />
-                    </button>
-                  ))}
-                </div>
-                <p className="fine">
-                  Demo accounts share sample data. Use fictional information only.
-                </p>
-              </>
-            )}
-            <div className="login-meta">
-              <span>Role-based access</span>
-              <span>Persistent workspace</span>
-            </div>
-          </div>
-        </main>
-      </div>
-    );
+  if (!data) return <AuthScreen demo={demo} registration={registration} onAuthenticated={load} />;
+  async function logout() {
+    await api('/auth/logout', 'POST');
+    setData(null);
+    setView('Overview');
+    setSelected(null);
+  }
+  if (!data.user.approved) return <PendingAccount user={data.user} onLogout={logout} />;
   const { user, projects, deadlines } = data;
   const active = projects.filter((p) => p.status !== 'Completed');
   const avg = projects.length
@@ -287,9 +221,10 @@ export default function App() {
     'Projects',
     'Deadlines',
     'Supervisors',
+    'Profile',
     ...(user.role === 'admin' ? ['Administration'] : []),
   ];
-  const icons = [LayoutDashboard, FolderKanban, CalendarDays, Users, ShieldCheck];
+  const icons = [LayoutDashboard, FolderKanban, CalendarDays, Users, UserRound, ShieldCheck];
   const navigate = (v: string) => {
     setView(v);
     setSelected(null);
@@ -445,7 +380,24 @@ export default function App() {
             <strong>{view}</strong>
           </div>
           <div className="top-actions">
-            {demo && (
+            <button
+              className="icon-button"
+              aria-label="Refresh workspace"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  await load();
+                } catch (error) {
+                  setError((error as Error).message);
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              <RefreshCw size={18} />
+            </button>
+            {user.isDemo && (
               <span className="demo-indicator">
                 <i /> Live demo
               </span>
@@ -457,7 +409,7 @@ export default function App() {
               onClick={() => setModal('notifications')}
             >
               <Bell size={19} />
-              {data.notifications.length > 0 && <i />}
+              {data.notifications.some((n) => !n.read_at) && <i />}
             </button>
           </div>
         </header>
@@ -490,6 +442,15 @@ export default function App() {
                 </div>
                 <span className={badge(selected.status)}>{selected.status}</span>
               </div>
+              {user.role === 'student' &&
+                ['Proposed', 'Changes requested'].includes(selected.status) && (
+                  <button
+                    className="secondary edit-proposal-button"
+                    onClick={() => setModal('editProposal')}
+                  >
+                    Edit and resubmit proposal
+                  </button>
+                )}
               <div className="detail-layout">
                 <div>
                   <section className="panel">
@@ -581,6 +542,11 @@ export default function App() {
                       </div>
                     )}
                   </section>
+                  <ProjectMessages
+                    projectId={selected.id}
+                    messages={data.messages || []}
+                    act={act}
+                  />
                 </div>
                 <div>
                   <section className="panel">
@@ -669,7 +635,13 @@ export default function App() {
                   </button>
                 )}
                 {view === 'Deadlines' && user.role === 'admin' && (
-                  <button className="primary" onClick={() => setModal('deadline')}>
+                  <button
+                    className="primary"
+                    onClick={() => {
+                      setEditingDeadline(null);
+                      setModal('deadline');
+                    }}
+                  >
                     <Plus size={18} /> Add deadline
                   </button>
                 )}
@@ -852,6 +824,31 @@ export default function App() {
                       <h2>{d.title}</h2>
                       <p>{d.description}</p>
                       <span className="badge approved">Academic milestone</span>
+                      {user.role === 'admin' && (
+                        <div className="button-row deadline-actions">
+                          <button
+                            className="secondary"
+                            onClick={() => {
+                              setEditingDeadline(d);
+                              setModal('deadline');
+                            }}
+                          >
+                            Edit deadline
+                          </button>
+                          <button
+                            className="text-button"
+                            onClick={() => {
+                              if (window.confirm('Delete this deadline?'))
+                                void act(
+                                  () => api(`/deadlines/${d.id}`, 'DELETE'),
+                                  'Deadline deleted',
+                                );
+                            }}
+                          >
+                            Delete deadline
+                          </button>
+                        </div>
+                      )}
                     </section>
                   ))}
                 </div>
@@ -883,54 +880,20 @@ export default function App() {
                   ))}
                 </div>
               )}
+              {view === 'Profile' && (
+                <Profile
+                  user={user}
+                  act={act}
+                  onPasswordReset={() => {
+                    setData(null);
+                    setSelected(null);
+                    setView('Overview');
+                  }}
+                />
+              )}
               {view === 'Administration' && (
                 <>
-                  <section className="panel">
-                    <h2>Account approvals</h2>
-                    <div className="table-scroll">
-                      <table>
-                        <thead>
-                          <tr>
-                            <th>Name</th>
-                            <th>Email</th>
-                            <th>Role</th>
-                            <th>Access</th>
-                            <th>Action</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {data.users.map((u) => (
-                            <tr key={u.id}>
-                              <td>{u.name}</td>
-                              <td>{u.email}</td>
-                              <td>{u.role}</td>
-                              <td>
-                                <span className={badge(u.approved ? 'Approved' : 'Proposed')}>
-                                  {u.approved ? 'Approved' : 'Pending'}
-                                </span>
-                              </td>
-                              <td>
-                                {!u.approved && (
-                                  <button
-                                    className="secondary"
-                                    disabled={busy}
-                                    onClick={() =>
-                                      void act(
-                                        () => api(`/users/${u.id}/approve`, 'PATCH'),
-                                        'Account approved',
-                                      )
-                                    }
-                                  >
-                                    Approve account
-                                  </button>
-                                )}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </section>
+                  <AccountManagement users={data.users} act={act} demo={user.isDemo} />
                   <section className="panel">
                     <h2>Audit trail</h2>
                     {data.audit.map((a) => (
@@ -970,8 +933,10 @@ export default function App() {
           <section className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
             <div className="section-heading">
               <h2 id="modal-title">
-                {modal === 'proposal'
-                  ? 'Start a new proposal'
+                {modal === 'proposal' || modal === 'editProposal'
+                  ? modal === 'editProposal'
+                    ? 'Edit and resubmit proposal'
+                    : 'Start a new proposal'
                   : modal === 'upload'
                     ? 'Submit a document'
                     : modal === 'deadline'
@@ -995,25 +960,38 @@ export default function App() {
                 {error}
               </div>
             )}
-            {modal === 'proposal' && (
+            {(modal === 'proposal' || modal === 'editProposal') && (
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
                   const f = form(e);
                   void act(
                     () =>
-                      api('/projects', 'POST', { ...f, supervisor_id: Number(f.supervisor_id) }),
-                    'Proposal submitted for review',
+                      api(
+                        modal === 'editProposal' ? `/projects/${selected!.id}` : '/projects',
+                        modal === 'editProposal' ? 'PATCH' : 'POST',
+                        { ...f, supervisor_id: Number(f.supervisor_id) },
+                      ),
+                    modal === 'editProposal'
+                      ? 'Proposal revised and resubmitted'
+                      : 'Proposal submitted for review',
                   );
                 }}
               >
                 <p className="muted">
                   Give your research a clear starting point. Your supervisor will review it next.
                 </p>
+                {!data.supervisors.length && (
+                  <p className="error">
+                    No approved supervisors are available yet. Ask your coordinator to approve a
+                    supervisor account first.
+                  </p>
+                )}
                 <label>
                   Project title
                   <input
                     name="title"
+                    defaultValue={modal === 'editProposal' ? selected?.title : ''}
                     required
                     minLength={8}
                     maxLength={160}
@@ -1025,6 +1003,7 @@ export default function App() {
                     Research area
                     <input
                       name="area"
+                      defaultValue={modal === 'editProposal' ? selected?.area : ''}
                       required
                       minLength={2}
                       maxLength={80}
@@ -1033,7 +1012,11 @@ export default function App() {
                   </label>
                   <label>
                     Supervisor
-                    <select name="supervisor_id" required>
+                    <select
+                      name="supervisor_id"
+                      required
+                      defaultValue={modal === 'editProposal' ? selected?.supervisor_id : undefined}
+                    >
                       {data.supervisors.map((s) => (
                         <option value={s.id} key={s.id}>
                           {s.name}
@@ -1046,14 +1029,19 @@ export default function App() {
                   Proposal abstract
                   <textarea
                     name="abstract"
+                    defaultValue={modal === 'editProposal' ? selected?.abstract : ''}
                     required
                     minLength={30}
                     maxLength={5000}
                     placeholder="Describe the problem, your approach, and expected outcomes (at least 30 characters)."
                   />
                 </label>
-                <button className="primary full" disabled={busy}>
-                  {busy ? 'Submitting…' : 'Submit proposal'}
+                <button className="primary full" disabled={busy || !data.supervisors.length}>
+                  {busy
+                    ? 'Submitting…'
+                    : modal === 'editProposal'
+                      ? 'Resubmit proposal'
+                      : 'Submit proposal'}
                   <ArrowRight size={17} />
                 </button>
               </form>
@@ -1116,20 +1104,45 @@ export default function App() {
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  void act(() => api('/deadlines', 'POST', form(e)), 'Deadline added');
+                  void act(
+                    () =>
+                      api(
+                        editingDeadline ? `/deadlines/${editingDeadline.id}` : '/deadlines',
+                        editingDeadline ? 'PATCH' : 'POST',
+                        form(e),
+                      ),
+                    'Deadline added',
+                  );
                 }}
               >
                 <label>
                   Title
-                  <input name="title" required minLength={3} maxLength={120} />
+                  <input
+                    name="title"
+                    defaultValue={editingDeadline?.title}
+                    required
+                    minLength={3}
+                    maxLength={120}
+                  />
                 </label>
                 <label>
                   Due date
-                  <input name="due_date" type="date" required />
+                  <input
+                    name="due_date"
+                    type="date"
+                    defaultValue={editingDeadline?.due_date}
+                    required
+                  />
                 </label>
                 <label>
                   Description
-                  <textarea name="description" required minLength={3} maxLength={1000} />
+                  <textarea
+                    name="description"
+                    defaultValue={editingDeadline?.description}
+                    required
+                    minLength={3}
+                    maxLength={1000}
+                  />
                 </label>
                 <button className="primary full" disabled={busy}>
                   Save deadline
@@ -1138,6 +1151,19 @@ export default function App() {
             )}
             {modal === 'notifications' && (
               <div>
+                <button
+                  className="secondary"
+                  onClick={async () => {
+                    try {
+                      await api('/notifications/read', 'POST');
+                      await load();
+                    } catch (error) {
+                      setError((error as Error).message);
+                    }
+                  }}
+                >
+                  Mark all as read
+                </button>
                 {data.notifications.map((n) => (
                   <article className="notification" key={n.id}>
                     <Bell size={17} />
