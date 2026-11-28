@@ -1156,8 +1156,12 @@ export default function App() {
                 <button
                   className="secondary"
                   onClick={async () => {
-                    await api('/notifications/read', 'POST');
-                    await load();
+                    try {
+                      await api('/notifications/read', 'POST');
+                      await load();
+                    } catch (error) {
+                      setError((error as Error).message);
+                    }
                   }}
                 >
                   Mark all as read

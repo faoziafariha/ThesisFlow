@@ -11,6 +11,10 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 FROM node:24-bookworm-slim AS runtime
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends --only-upgrade \
+      libpam0g libpam-modules libpam-modules-bin libpam-runtime libzstd1 \
+    && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production PORT=3000 DATABASE_PATH=/app/data/portal.sqlite DEMO_MODE=true
 WORKDIR /app
 COPY --from=production-dependencies /app/node_modules ./node_modules
