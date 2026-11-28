@@ -18,12 +18,26 @@ export function AuthScreen({
   registration: boolean;
   onAuthenticated: () => Promise<void>;
 }) {
-  const [mode, setMode] = useState<Mode>('login'),
+  const authPaths: Record<Mode, string> = {
+    login: '/',
+    signup: '/signup',
+    verify: '/verify-email',
+    forgot: '/forgot-password',
+    reset: '/reset-password',
+  };
+  const initialMode = Object.entries(authPaths).find(
+    ([, path]) => path === window.location.pathname,
+  )?.[0] as Mode | undefined;
+  const [mode, setModeState] = useState<Mode>(initialMode || 'login'),
     [email, setEmail] = useState(''),
     [role, setRole] = useState('student'),
     [error, setError] = useState(''),
     [message, setMessage] = useState(''),
     [busy, setBusy] = useState(false);
+  const setMode = (next: Mode) => {
+    setModeState(next);
+    window.history.replaceState(null, '', authPaths[next]);
+  };
   const switchMode = (next: Mode) => {
     setMode(next);
     setError('');
@@ -40,6 +54,7 @@ export function AuthScreen({
         throw new Error('The passwords do not match.');
       if (mode === 'login') {
         await api('/auth/login', 'POST', { email, password: form.password });
+        window.history.replaceState(null, '', '/');
         await onAuthenticated();
       }
       if (mode === 'signup') {
@@ -90,6 +105,7 @@ export function AuthScreen({
     setError('');
     try {
       await api('/auth/demo', 'POST', { role });
+      window.history.replaceState(null, '', '/');
       await onAuthenticated();
     } catch (error) {
       setError((error as Error).message);

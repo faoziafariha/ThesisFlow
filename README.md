@@ -1,6 +1,6 @@
 # ThesisFlow — Thesis & Project Management Portal
 
-[Live demo](https://thesisflow-wine.vercel.app) · [GitHub Actions](https://github.com/faoziafariha/ThesisFlow/actions) 
+[Live demo](https://thesisflow-wine.vercel.app) · [Create an account](https://thesisflow-wine.vercel.app/signup) · [GitHub Actions](https://github.com/faoziafariha/ThesisFlow/actions) 
 
 ![CI](https://github.com/faoziafariha/ThesisFlow/actions/workflows/pipeline.yml/badge.svg)
 
@@ -85,4 +85,3 @@ The live app supports actual verified accounts and academic workflows on a modes
 ## Attribution and rights
 
 The supplied archive did not include a license. Original authors retain their rights; no license is invented here. Confirm permission to publish the retained academic source/report, keep contributor credits, and describe your extension accurately. Credential-like JSON files, generated test results and accidental files from the archive were excluded.
-

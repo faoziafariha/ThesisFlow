@@ -70,3 +70,16 @@ test('registered student verifies email, receives real admin approval, edits pro
     await studentContext.close();
   }
 });
+
+test('direct signup and recovery links work with an existing demo session', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Admin', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Administration', exact: true })).toBeVisible();
+  await page.goto('/signup');
+  await expect(page.getByRole('heading', { name: 'Create your account.' })).toBeVisible();
+  await expect(page.getByLabel('Full name')).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Create your account.' })).toBeVisible();
+  await page.goto('/forgot-password');
+  await expect(page.getByRole('heading', { name: 'Recover your account.' })).toBeVisible();
+});

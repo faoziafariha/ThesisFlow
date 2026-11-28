@@ -196,7 +196,11 @@ export default function App() {
         <p>Opening your workspace…</p>
       </div>
     );
-  if (!data) return <AuthScreen demo={demo} registration={registration} onAuthenticated={load} />;
+  const authRoute = /^\/(signup|verify-email|forgot-password|reset-password)\/?$/.test(
+    window.location.pathname,
+  );
+  if (!data || authRoute)
+    return <AuthScreen demo={demo} registration={registration} onAuthenticated={load} />;
   async function logout() {
     await api('/auth/logout', 'POST');
     setData(null);
