@@ -42,6 +42,8 @@ type User = AccountUser & {
 };
 type Project = {
   id: number;
+  student_id: number;
+  supervisor_id: number;
   title: string;
   abstract: string;
   area: string;
@@ -1013,11 +1015,7 @@ export default function App() {
                     <select
                       name="supervisor_id"
                       required
-                      defaultValue={
-                        modal === 'editProposal'
-                          ? data.supervisors.find((s) => s.name === selected?.supervisor)?.id
-                          : undefined
-                      }
+                      defaultValue={modal === 'editProposal' ? selected?.supervisor_id : undefined}
                     >
                       {data.supervisors.map((s) => (
                         <option value={s.id} key={s.id}>
