@@ -3,7 +3,9 @@ import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import { randomBytes, createHash } from 'node:crypto';
 import { resolve } from 'node:path';
-import { verifyPassword } from './db.js';
+import { mountAccountRoutes } from './account-routes.js';
+import { createNeonAuth } from './managed-auth.js';
+import { mountWorkflowRoutes } from './workflow-routes.js';
 const digest = (t) => createHash('sha256').update(t).digest('hex');
 export function createApp(
   db,
@@ -12,6 +14,8 @@ export function createApp(
     production = false,
     staticDir = resolve('dist'),
     frontendOrigin = process.env.FRONTEND_ORIGIN,
+    authProvider = createNeonAuth(),
+    ownerEmail = process.env.OWNER_EMAIL,
   } = {},
 ) {
   const app = express();
@@ -64,6 +68,13 @@ export function createApp(
     email: u.email,
     role: u.role,
     approved: !!u.approved,
+    isDemo: !!u.is_demo,
+    emailVerified: !!u.email_verified,
+    accountStatus: u.account_status,
+    department: u.department,
+    studentIdentifier: u.student_identifier,
+    bio: u.bio,
+    approvalNote: u.approval_note,
   });
   const audit = async (u, action) =>
     await db.prepare('INSERT INTO audit(user_id,action) VALUES(?,?)').run(u.id, action);
@@ -86,10 +97,10 @@ export function createApp(
     await db.prepare('SELECT 1').get();
     res.json({ status: 'ok', service: 'thesisflow' });
   });
-  app.get('/api/config', (_req, res) => res.json({ demo }));
+  app.get('/api/config', (_req, res) => res.json({ demo, registration: !!authProvider }));
   const loginLimit = rateLimit({
     windowMs: 900000,
-    limit: 30,
+    limit: 60,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
   });
@@ -98,20 +109,18 @@ export function createApp(
     if (!['student', 'supervisor', 'admin'].includes(req.body.role))
       return res.status(400).json({ error: 'Choose a role' });
     const u = await db
-      .prepare('SELECT * FROM users WHERE role=? AND approved=1 ORDER BY id LIMIT 1')
+      .prepare('SELECT * FROM users WHERE role=? AND approved=1 AND is_demo=1 ORDER BY id LIMIT 1')
       .get(req.body.role);
     if (!u) return res.status(404).json({ error: 'Demo account unavailable' });
     await session(res, u);
   });
-  app.post('/api/auth/login', loginLimit, async (req, res) => {
-    const { email, password } = req.body;
-    if (typeof email !== 'string' || typeof password !== 'string' || password.length > 256)
-      return res.status(400).json({ error: 'Email and password required' });
-    const u = await db.prepare('SELECT * FROM users WHERE email=?').get(email.toLowerCase().trim());
-    if (!u || !verifyPassword(password, u.password))
-      return res.status(401).json({ error: 'Invalid email or password' });
-    if (!u.approved) return res.status(403).json({ error: 'Account awaiting approval' });
-    await session(res, u);
+  const accounts = mountAccountRoutes(app, db, {
+    provider: authProvider,
+    ownerEmail,
+    session,
+    loginLimit,
+    safe,
+    audit,
   });
   app.use('/api', async (req, res, next) => {
     const token = req.headers.cookie
@@ -126,7 +135,8 @@ export function createApp(
           'SELECT u.* FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.token=? AND s.expires>?',
         )
         .get(digest(token), Date.now()));
-    if (!u || !u.approved) return res.status(401).json({ error: 'Please sign in' });
+    if (!u || ['suspended', 'rejected'].includes(u.account_status))
+      return res.status(401).json({ error: 'Please sign in' });
     req.user = u;
     next();
   });
@@ -138,9 +148,15 @@ export function createApp(
         : res.status(403).json({ error: 'Your role cannot perform this action' });
   const visible = (u, p) =>
     p &&
+    u.is_demo === p.is_demo &&
     (u.role === 'admin' ||
       (u.role === 'student' ? p.student_id === u.id : p.supervisor_id === u.id));
-  const project = async (id) => await db.prepare('SELECT * FROM projects WHERE id=?').get(id);
+  const project = async (id) =>
+    await db
+      .prepare(
+        'SELECT p.*,u.is_demo FROM projects p JOIN users u ON u.id=p.student_id WHERE p.id=?',
+      )
+      .get(id);
   const text = (v, min, max) => typeof v === 'string' && v.trim().length >= min && v.length <= max;
   app.get('/api/auth/me', (req, res) => res.json({ user: safe(req.user) }));
   app.post('/api/auth/logout', async (req, res) => {
@@ -153,11 +169,29 @@ export function createApp(
     res.clearCookie('session', { path: '/', httpOnly: true, sameSite: 'lax', secure: production });
     res.json({ ok: true });
   });
+  accounts.mountProtected();
   app.get('/api/workspace', async (req, res) => {
     const u = req.user;
+    if (!u.approved)
+      return res.json({
+        user: safe(u),
+        projects: [],
+        supervisors: [],
+        reviews: [],
+        submissions: [],
+        deadlines: [],
+        notifications: [],
+        users: [],
+        audit: [],
+        messages: [],
+      });
     const where =
-      u.role === 'admin' ? '1=1' : u.role === 'student' ? 'p.student_id=?' : 'p.supervisor_id=?';
-    const params = u.role === 'admin' ? [] : [u.id];
+      u.role === 'admin'
+        ? 's.is_demo=?'
+        : u.role === 'student'
+          ? 'p.student_id=?'
+          : 'p.supervisor_id=?';
+    const params = u.role === 'admin' ? [u.is_demo] : [u.id];
     const projects = await db
       .prepare(
         `SELECT p.*,s.name student,v.name supervisor FROM projects p JOIN users s ON s.id=p.student_id JOIN users v ON v.id=p.supervisor_id WHERE ${where} ORDER BY p.id DESC`,
@@ -168,8 +202,10 @@ export function createApp(
       user: safe(u),
       projects,
       supervisors: await db
-        .prepare("SELECT id,name,email FROM users WHERE role='supervisor' AND approved=1")
-        .all(),
+        .prepare(
+          "SELECT id,name,email,department,bio FROM users WHERE role='supervisor' AND approved=1 AND is_demo=?",
+        )
+        .all(u.is_demo),
       reviews: (
         await db
           .prepare(
@@ -184,24 +220,46 @@ export function createApp(
           )
           .all()
       ).filter((s) => ids.has(s.project_id)),
-      deadlines: await db.prepare('SELECT * FROM deadlines ORDER BY due_date').all(),
+      deadlines: await db
+        .prepare('SELECT * FROM deadlines WHERE is_demo=? ORDER BY due_date')
+        .all(u.is_demo),
       notifications: await db
         .prepare('SELECT * FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT 20')
         .all(u.id),
       users:
         u.role === 'admin'
-          ? await db.prepare('SELECT id,name,email,role,approved FROM users ORDER BY id').all()
+          ? await db
+              .prepare(
+                'SELECT id,name,email,role,approved,email_verified,account_status,department,student_identifier,approval_note FROM users WHERE is_demo=? ORDER BY id',
+              )
+              .all(u.is_demo)
           : [],
       audit:
         u.role === 'admin'
           ? await db
               .prepare(
-                'SELECT a.*,u.name FROM audit a LEFT JOIN users u ON u.id=a.user_id ORDER BY a.id DESC LIMIT 30',
+                'SELECT a.*,u.name FROM audit a LEFT JOIN users u ON u.id=a.user_id WHERE u.is_demo=? ORDER BY a.id DESC LIMIT 30',
               )
-              .all()
+              .all(u.is_demo)
           : [],
+      messages: (
+        await db
+          .prepare(
+            'SELECT m.*,u.name author FROM project_messages m JOIN users u ON u.id=m.author_id ORDER BY m.id',
+          )
+          .all()
+      ).filter((m) => ids.has(m.project_id)),
     });
   });
+  app.use('/api', (req, res, next) =>
+    req.user.approved
+      ? next()
+      : res.status(403).json({
+          error: 'Your account is awaiting administrator approval.',
+          code: 'PENDING_APPROVAL',
+        }),
+  );
+  mountWorkflowRoutes(app, db, { role, visible, project, audit });
   app.post('/api/projects', role('student'), async (req, res) => {
     const { title, abstract, area, supervisor_id } = req.body;
     if (
@@ -210,8 +268,10 @@ export function createApp(
       !text(area, 2, 80) ||
       !Number.isInteger(supervisor_id) ||
       !(await db
-        .prepare("SELECT id FROM users WHERE id=? AND role='supervisor' AND approved=1")
-        .get(supervisor_id))
+        .prepare(
+          "SELECT id FROM users WHERE id=? AND role='supervisor' AND approved=1 AND is_demo=?",
+        )
+        .get(supervisor_id, req.user.is_demo))
     )
       return res.status(400).json({
         error: 'Enter a title (8–160 characters), abstract (30–5000), area and approved supervisor',
@@ -318,15 +378,20 @@ export function createApp(
     )
       return res.status(400).json({ error: 'Enter a title, description and valid date' });
     await db
-      .prepare('INSERT INTO deadlines(title,due_date,description) VALUES(?,?,?)')
-      .run(title.trim(), due_date, description.trim());
+      .prepare('INSERT INTO deadlines(title,due_date,description,is_demo) VALUES(?,?,?,?)')
+      .run(title.trim(), due_date, description.trim(), req.user.is_demo);
     await audit(req.user, 'Created academic deadline');
     res.status(201).json({ ok: true });
   });
   app.patch('/api/users/:id/approve', role('admin'), async (req, res) => {
     const target = await db.prepare('SELECT * FROM users WHERE id=?').get(req.params.id);
-    if (!target) return res.status(404).json({ error: 'User not found' });
-    await db.prepare('UPDATE users SET approved=1 WHERE id=?').run(target.id);
+    if (!target || target.is_demo !== req.user.is_demo)
+      return res.status(404).json({ error: 'User not found' });
+    if (!target.email_verified)
+      return res.status(409).json({ error: 'The user must verify their email first.' });
+    await db
+      .prepare("UPDATE users SET approved=1,account_status='active',approval_note='' WHERE id=?")
+      .run(target.id);
     await audit(req.user, `Approved account ${target.id}`);
     res.json({ ok: true });
   });
@@ -336,7 +401,11 @@ export function createApp(
   app.use((err, _req, res, _next) => {
     if (err.status === 413) return res.status(413).json({ error: 'Upload exceeds 2 MB limit' });
     if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON' });
-    console.error(err.message);
+    if (err.status && err.status < 500)
+      return res.status(err.status).json({ error: err.message, code: err.code });
+    if (err.code === '23505' || (err.code === 'ERR_SQLITE_ERROR' && err.message.includes('UNIQUE')))
+      return res.status(409).json({ error: 'That email or student ID is already registered.' });
+    console.error(err.code || err.name);
     res.status(500).json({ error: 'Something went wrong. Please try again.' });
   });
   return app;

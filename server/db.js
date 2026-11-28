@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { migrateSqlite } from './migrate-sqlite.js';
 export function hashPassword(password) {
   const salt = randomBytes(16).toString('hex');
   return `${salt}:${scryptSync(password, salt, 64).toString('hex')}`;
@@ -96,6 +97,7 @@ export function openDatabase(path, { seed = true, password = 'DemoPass!2026' } =
       'Dr. Samiha Ahmed left feedback on your sign language project.',
     );
   }
+  migrateSqlite(db);
   db.batch = (statements) => {
     db.exec('BEGIN');
     try {

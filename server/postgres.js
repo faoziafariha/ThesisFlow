@@ -28,7 +28,7 @@ function adapter(executor) {
         },
         async run(...args) {
           const insert =
-            /^\s*INSERT\s+INTO\s+(users|projects|submissions|reviews|deadlines|notifications|audit)\b/i.test(
+            /^\s*INSERT\s+INTO\s+(users|projects|submissions|reviews|deadlines|notifications|audit|project_messages)\b/i.test(
               sql,
             );
           const query =
@@ -85,6 +85,16 @@ export async function openPostgres(connectionString, { password = 'DemoPass!2026
     );
     await client.query(migration);
     await seedDatabase(adapter(client), password);
+    await client.query('CREATE TABLE IF NOT EXISTS schema_migrations(name TEXT PRIMARY KEY)');
+    const applied = await client.query('SELECT name FROM schema_migrations WHERE name=$1', [
+      '002-real-accounts',
+    ]);
+    if (!applied.rowCount) {
+      await client.query(
+        await readFile(new URL('./migrations/002-real-accounts.sql', import.meta.url), 'utf8'),
+      );
+      await client.query('INSERT INTO schema_migrations(name) VALUES($1)', ['002-real-accounts']);
+    }
     await client.query('COMMIT');
   } catch (error) {
     await client.query('ROLLBACK');
